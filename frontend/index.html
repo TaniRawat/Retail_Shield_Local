@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🛡️ Retail Shield AI - Loss Prevention Dashboard</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div class="app-container">
+        <!-- Header -->
+        <header class="header">
+            <div class="header-content">
+                <div class="logo-section">
+                    <div class="logo">🛡️</div>
+                    <div class="title-section">
+                        <h1>Retail Shield AI</h1>
+                        <p class="subtitle">GPU-Powered Loss Prevention Detection System</p>
+                    </div>
+                </div>
+                <div class="system-status">
+                    <div class="status-indicator">
+                        <span class="status-dot active"></span>
+                        <span class="status-text">System Active</span>
+                    </div>
+                    <div class="model-version">v1.0 | mAP50: 0.832</div>
+                </div>
+            </div>
+        </header>
+
+        <main class="main-content">
+            <div class="grid-layout">
+                <!-- Left Panel: Controls & Input -->
+                <section class="left-panel">
+                    <div class="control-card">
+                        <h2>📸 Image Input</h2>
+                        <div class="input-area" id="dropZone">
+                            <input type="file" id="imageInput" accept="image/*" hidden>
+                            <div class="input-placeholder">
+                                <div class="upload-icon">📤</div>
+                                <p>Drag & drop image here</p>
+                                <p class="text-small">or click to browse</p>
+                            </div>
+                        </div>
+                        <div class="input-info" id="fileName" style="display: none;">
+                            <span id="fileNameText"></span>
+                            <button class="btn-small" onclick="clearImage()">✕</button>
+                        </div>
+                    </div>
+
+                    <!-- Settings Panel -->
+                    <div class="control-card">
+                        <h2>⚙️ Detection Settings</h2>
+                        
+                        <div class="setting-group">
+                            <label>Model Selection</label>
+                            <select id="modelSelect" class="select-input">
+                                <option value="yolov8m">YOLOv8m (Current - Balanced)</option>
+                                <option value="yolov8l">YOLOv8l (Better Accuracy)</option>
+                                <option value="yolov10m">YOLOv10m (Latest)</option>
+                                <option value="yolov8x">YOLOv8x (Best Accuracy)</option>
+                            </select>
+                        </div>
+
+                        <div class="setting-group">
+                            <div class="label-row">
+                                <label>Confidence Threshold</label>
+                                <span class="value" id="confValue">0.50</span>
+                            </div>
+                            <input type="range" id="confidence" min="0.1" max="0.95" step="0.05" value="0.5" class="slider">
+                            <div class="slider-labels">
+                                <span>0.1</span>
+                                <span>0.95</span>
+                            </div>
+                        </div>
+
+                        <div class="setting-group">
+                            <div class="checkbox-group">
+                                <input type="checkbox" id="preprocessing" checked>
+                                <label for="preprocessing">✨ Enable Preprocessing (CLAHE)</label>
+                            </div>
+                            <small>Enhances image contrast for better detection</small>
+                        </div>
+
+                        <div class="setting-group">
+                            <div class="checkbox-group">
+                                <input type="checkbox" id="nms" checked>
+                                <label for="nms">🎯 Enable NMS Post-processing</label>
+                            </div>
+                            <small>Removes duplicate/overlapping detections</small>
+                        </div>
+
+                        <button class="btn-primary" onclick="analyzeImage()" id="analyzeBtn">
+                            🔍 Analyze Image
+                        </button>
+                    </div>
+
+                    <!-- System Info -->
+                    <div class="control-card">
+                        <h2>ℹ️ System Info</h2>
+                        <div class="info-grid">
+                            <div class="info-item">
+                                <span class="label">GPU Device</span>
+                                <span class="value">RTX 4050</span>
+                            </div>
+                            <div class="info-item">
+                                <span class="label">Processing Speed</span>
+                                <span class="value">~80-150ms</span>
+                            </div>
+                            <div class="info-item">
+                                <span class="label">Classes</span>
+                                <span class="value">10 Objects</span>
+                            </div>
+                            <div class="info-item">
+                                <span class="label">Model mAP50</span>
+                                <span class="value">0.832</span>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Center Panel: Image Display -->
+                <section class="center-panel">
+                    <div class="image-container">
+                        <canvas id="canvas" class="detection-canvas"></canvas>
+                        <div class="placeholder" id="placeholder">
+                            <div class="placeholder-content">
+                                <span class="placeholder-icon">📷</span>
+                                <p>Upload an image to run detection</p>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Right Panel: Results & Analytics -->
+                <section class="right-panel">
+                    <!-- Detection Summary -->
+                    <div class="result-card">
+                        <h2>📊 Detection Results</h2>
+                        <div class="detection-summary" id="detectionSummary">
+                            <div class="summary-item">
+                                <span class="label">Total Detections</span>
+                                <span class="value" id="detectionCount">0</span>
+                            </div>
+                            <div class="summary-item">
+                                <span class="label">Processing Time</span>
+                                <span class="value" id="processingTime">-</span>
+                            </div>
+                            <div class="summary-item">
+                                <span class="label">Avg Confidence</span>
+                                <span class="value" id="avgConfidence">-</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Risk Assessment -->
+                    <div class="result-card">
+                        <h2>⚠️ Risk Assessment</h2>
+                        <div class="risk-gauge-container">
+                            <div class="risk-gauge" id="riskGauge">
+                                <div class="risk-level" id="riskLevel">-</div>
+                                <div class="risk-percentage" id="riskPercentage">0%</div>
+                            </div>
+                        </div>
+                        <div class="risk-status" id="riskStatus">
+                            <p>Upload an image to calculate risk score</p>
+                        </div>
+                    </div>
+
+                    <!-- Detections List -->
+                    <div class="result-card">
+                        <h2>📋 Detections</h2>
+                        <div class="detections-list" id="detectionsList">
+                            <p class="empty-state">No detections yet</p>
+                        </div>
+                    </div>
+
+                    <!-- Class Distribution -->
+                    <div class="result-card">
+                        <h2>📈 Detection Distribution</h2>
+                        <div id="classDistribution" class="class-distribution">
+                            <p class="empty-state">Run detection to see distribution</p>
+                        </div>
+                    </div>
+
+                    <!-- Alerts -->
+                    <div class="result-card alerts-card">
+                        <h2>🚨 Alerts</h2>
+                        <div id="alertsList" class="alerts-list">
+                            <p class="empty-state">No alerts</p>
+                        </div>
+                    </div>
+                </section>
+            </div>
+        </main>
+
+        <!-- Footer -->
+        <footer class="footer">
+            <p>Retail Shield AI © 2026 | Advanced Loss Prevention Detection System</p>
+            <p>Model: YOLOv8 | mAP50: 0.832 | Last Updated: Feb 13, 2026</p>
+        </footer>
+    </div>
+
+    <!-- Loading Spinner -->
+    <div class="loading-overlay" id="loadingOverlay">
+        <div class="spinner"></div>
+        <p>Processing image...</p>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>

@@ -1,0 +1,37 @@
+{
+  "model_info": {
+    "name": "Retail Loss Prevention Model",
+    "version": "1.0",
+    "date": "20260206_060835",
+    "mAP50": 0.832,
+    "classes": {},
+    "input_size": 640,
+    "confidence_threshold": 0.5,
+    "iou_threshold": 0.5
+  },
+  "classes": {
+    "0": "cash",
+    "1": "hand",
+    "2": "product",
+    "3": "cashier",
+    "4": "customer",
+    "5": "scan",
+    "6": "bag",
+    "7": "payment",
+    "8": "kiosk",
+    "9": "counter"
+  },
+  "performance": {
+    "cash": 0.943,
+    "hand": 0.944,
+    "product": 0.848,
+    "cashier": 0.822,
+    "customer": 0.886,
+    "scan": 0.533,
+    "bag": 0.793,
+    "payment": 0.793,
+    "kiosk": 0.887,
+    "counter": 0.866
+  },
+  "usage_example": "\n# Load and use the model\nfrom ultralytics import YOLO\n\n# Load model\nmodel = YOLO('best.pt')  # or 'best.onnx' for ONNX Runtime\n\n# Run inference\nresults = model.predict('your_image.jpg', conf=0.5)\n\n# Process results\nfor result in results:\n    boxes = result.boxes\n    if boxes is not None:\n        for box in boxes:\n            x1, y1, x2, y2 = box.xyxy[0]\n            confidence = box.conf[0]\n            class_id = int(box.cls[0])\n            class_name = model.names[class_id]\n            print(f\"Detected {class_name} with confidence {confidence:.2f}\")\n        "
+}
