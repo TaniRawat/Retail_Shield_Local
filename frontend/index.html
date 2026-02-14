@@ -23,7 +23,7 @@
                         <span class="status-dot active"></span>
                         <span class="status-text">System Active</span>
                     </div>
-                    <div class="model-version">v1.0 | mAP50: 0.832</div>
+                    <div class="model-version">v3.0 | mAP50: 0.897</div>
                 </div>
             </div>
         </header>
@@ -33,18 +33,58 @@
                 <!-- Left Panel: Controls & Input -->
                 <section class="left-panel">
                     <div class="control-card">
-                        <h2>📸 Image Input</h2>
-                        <div class="input-area" id="dropZone">
-                            <input type="file" id="imageInput" accept="image/*" hidden>
-                            <div class="input-placeholder">
-                                <div class="upload-icon">📤</div>
-                                <p>Drag & drop image here</p>
-                                <p class="text-small">or click to browse</p>
+                        <h2>📸 Input Source</h2>
+                        <!-- Input Mode Tabs -->
+                        <div class="input-tabs">
+                            <button class="tab-btn active" id="tabImage" onclick="switchInputMode('image')">📷 Image</button>
+                            <button class="tab-btn" id="tabWebcam" onclick="switchInputMode('webcam')">🎥 Webcam</button>
+                            <button class="tab-btn" id="tabVideo" onclick="switchInputMode('video')">🎬 Video</button>
+                        </div>
+                        
+                        <!-- Image Upload Area -->
+                        <div class="input-mode" id="imageInputMode">
+                            <div class="input-area" id="dropZone">
+                                <input type="file" id="imageInput" accept="image/*" hidden>
+                                <div class="input-placeholder">
+                                    <div class="upload-icon">📤</div>
+                                    <p>Drag & drop image here</p>
+                                    <p class="text-small">or click to browse</p>
+                                </div>
+                            </div>
+                            <div class="input-info" id="fileName" style="display: none;">
+                                <span id="fileNameText"></span>
+                                <button class="btn-small" onclick="clearImage()">✕</button>
                             </div>
                         </div>
-                        <div class="input-info" id="fileName" style="display: none;">
-                            <span id="fileNameText"></span>
-                            <button class="btn-small" onclick="clearImage()">✕</button>
+                        
+                        <!-- Webcam Area -->
+                        <div class="input-mode" id="webcamInputMode" style="display: none;">
+                            <div class="webcam-controls">
+                                <button class="btn-webcam" id="startWebcamBtn" onclick="startWebcam()">▶️ Start Camera</button>
+                                <button class="btn-webcam stop" id="stopWebcamBtn" onclick="stopWebcam()" style="display: none;">⏹️ Stop</button>
+                            </div>
+                            <div class="webcam-status" id="webcamStatus">Click "Start Camera" for live detection</div>
+                            <div class="fps-display" id="fpsDisplay" style="display: none;">
+                                <span>FPS: <span id="fpsValue">0</span></span>
+                                <span>Detections: <span id="liveDetectionCount">0</span></span>
+                            </div>
+                        </div>
+                        
+                        <!-- Video Upload Area -->
+                        <div class="input-mode" id="videoInputMode" style="display: none;">
+                            <div class="input-area" id="videoDropZone">
+                                <input type="file" id="videoInput" accept="video/*" hidden>
+                                <div class="input-placeholder">
+                                    <div class="upload-icon">🎬</div>
+                                    <p>Drop video file here</p>
+                                    <p class="text-small">or click to browse</p>
+                                </div>
+                            </div>
+                            <div class="video-controls" id="videoControls" style="display: none;">
+                                <button class="btn-webcam" onclick="playVideo()">▶️ Play</button>
+                                <button class="btn-webcam" onclick="pauseVideo()">⏸️ Pause</button>
+                                <span id="videoFileName"></span>
+                            </div>
                         </div>
                     </div>
 
@@ -55,7 +95,8 @@
                         <div class="setting-group">
                             <label>Model Selection</label>
                             <select id="modelSelect" class="select-input">
-                                <option value="yolov8m">YOLOv8m (Current - Balanced)</option>
+                                <option value="yolov8m" selected>YOLOv8m - Trained (mAP50: 89.7%) ⭐</option>
+                                <option value="yolov8m-finetuned">YOLOv8m - Fine-Tuned (Your Data)</option>
                                 <option value="yolov8l">YOLOv8l (Better Accuracy)</option>
                                 <option value="yolov10m">YOLOv10m (Latest)</option>
                                 <option value="yolov8x">YOLOv8x (Best Accuracy)</option>
@@ -90,6 +131,46 @@
                             <small>Removes duplicate/overlapping detections</small>
                         </div>
 
+                        <div class="setting-group">
+                            <div class="checkbox-group">
+                                <input type="checkbox" id="highAccuracy">
+                                <label for="highAccuracy">🎯 High Accuracy Mode</label>
+                            </div>
+                            <small>Lower confidence threshold to catch more objects</small>
+                        </div>
+
+                        <div class="setting-group">
+                            <div class="checkbox-group">
+                                <input type="checkbox" id="multiScale">
+                                <label for="multiScale">📐 Multi-Scale Detection</label>
+                            </div>
+                            <small>Better for small objects (slower, ~3x inference time)</small>
+                        </div>
+
+                        <div class="setting-group">
+                            <div class="checkbox-group">
+                                <input type="checkbox" id="handDetection" checked>
+                                <label for="handDetection">✋ Enhanced Hand Detection</label>
+                            </div>
+                            <small>MediaPipe for precise hand tracking</small>
+                        </div>
+
+                        <div class="setting-group">
+                            <div class="checkbox-group">
+                                <input type="checkbox" id="gestureRecognition" checked>
+                                <label for="gestureRecognition">🤌 Gesture Recognition</label>
+                            </div>
+                            <small>Detect grabbing, pointing, reaching behaviors</small>
+                        </div>
+
+                        <div class="setting-group">
+                            <div class="checkbox-group">
+                                <input type="checkbox" id="currencyDetection" checked>
+                                <label for="currencyDetection">💰 Currency Detection API</label>
+                            </div>
+                            <small>Roboflow API for detecting currency notes</small>
+                        </div>
+
                         <button class="btn-primary" onclick="analyzeImage()" id="analyzeBtn">
                             🔍 Analyze Image
                         </button>
@@ -109,24 +190,26 @@
                             </div>
                             <div class="info-item">
                                 <span class="label">Classes</span>
-                                <span class="value">10 Objects</span>
+                                <span class="value">11 Objects</span>
                             </div>
                             <div class="info-item">
                                 <span class="label">Model mAP50</span>
-                                <span class="value">0.832</span>
+                                <span class="value">0.897</span>
                             </div>
                         </div>
                     </div>
                 </section>
 
-                <!-- Center Panel: Image Display -->
+                <!-- Center Panel: Image/Video Display -->
                 <section class="center-panel">
                     <div class="image-container">
                         <canvas id="canvas" class="detection-canvas"></canvas>
+                        <video id="videoElement" class="video-element" autoplay muted playsinline style="display: none;"></video>
+                        <canvas id="overlayCanvas" class="overlay-canvas" style="display: none;"></canvas>
                         <div class="placeholder" id="placeholder">
                             <div class="placeholder-content">
                                 <span class="placeholder-icon">📷</span>
-                                <p>Upload an image to run detection</p>
+                                <p>Upload image or start webcam</p>
                             </div>
                         </div>
                     </div>
@@ -197,7 +280,7 @@
         <!-- Footer -->
         <footer class="footer">
             <p>Retail Shield AI © 2026 | Advanced Loss Prevention Detection System</p>
-            <p>Model: YOLOv8 | mAP50: 0.832 | Last Updated: Feb 13, 2026</p>
+            <p>Model: YOLOv8m | mAP50: 0.897 | Real-Time Video | Last Updated: Feb 14, 2026</p>
         </footer>
     </div>
 

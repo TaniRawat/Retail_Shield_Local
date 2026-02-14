@@ -1,27 +1,38 @@
 /* ============================================================
    RETAIL SHIELD AI - FRONTEND JAVASCRIPT
+   Real-Time Detection with Webcam/Video Support
    ============================================================ */
 
 // Configuration
-const API_BASE_URL = 'http://localhost:8000/api';  // FastAPI backend
+const API_BASE_URL = 'http://localhost:8000/api';
 const IMAGE_MAX_SIZE = 10 * 1024 * 1024; // 10MB
 const COLORS = {
     cash: '#00ff00',
-    hand: '#ffff00',
-    product: '#00ffff',
+    hand: '#00ffff',
+    product: '#ffa500',
     cashier: '#ff00ff',
     customer: '#ff6b9d',
-    scan: '#c44569',
-    bag: '#c44569',
-    payment: '#f8b400',
-    kiosk: '#4caf50',
-    counter: '#2196f3'
+    scan: '#8b00ff',
+    bag: '#00bfff',
+    payment: '#ffd700',
+    kiosk: '#228b22',
+    counter: '#2196f3',
+    class_10: '#ff4500'
 };
 
 // State
 let currentImage = null;
 let detections = [];
 let currentModel = 'yolov8m';
+let currentMode = 'image'; // 'image', 'webcam', 'video'
+
+// Webcam/Video State
+let webcamStream = null;
+let isWebcamRunning = false;
+let detectionLoop = null;
+let frameCount = 0;
+let lastFpsTime = Date.now();
+let currentFps = 0;
 
 // DOM Elements
 const imageInput = document.getElementById('imageInput');
@@ -35,6 +46,8 @@ const modelSelect = document.getElementById('modelSelect');
 const analyzeBtn = document.getElementById('analyzeBtn');
 const fileName = document.getElementById('fileName');
 const fileNameText = document.getElementById('fileNameText');
+const videoElement = document.getElementById('videoElement');
+const overlayCanvas = document.getElementById('overlayCanvas');
 
 // Event Listeners
 dropZone.addEventListener('click', () => imageInput.click());
@@ -143,7 +156,12 @@ function getSettings() {
         model: modelSelect.value,
         confidence: parseFloat(confidenceSlider.value),
         preprocessing: document.getElementById('preprocessing').checked,
-        nms: document.getElementById('nms').checked
+        nms: document.getElementById('nms').checked,
+        highAccuracy: document.getElementById('highAccuracy').checked,
+        multiScale: document.getElementById('multiScale').checked,
+        handDetection: document.getElementById('handDetection')?.checked ?? true,
+        gestureRecognition: document.getElementById('gestureRecognition')?.checked ?? true,
+        currencyDetection: document.getElementById('currencyDetection')?.checked ?? true
     };
 }
 
@@ -289,22 +307,40 @@ function calculateRiskScore(detections) {
     
     let riskScore = 0;
     const classes = detections.map(d => d.class_name);
-    const hasHigh = (name) => classes.includes(name);
+    const hasHigh = (name) => classes.some(c => c.toLowerCase().includes(name.toLowerCase()));
     
-    // Loss prevention logic
+    // ============ GESTURE-BASED RISK ============
+    const gestures = detections.filter(d => d.source === 'gesture' && d.gesture_info);
+    for (const gesture of gestures) {
+        const risk = gesture.gesture_info.risk;
+        if (risk === 'high') {
+            riskScore += 0.4;  // Grabbing gesture is high risk
+        } else if (risk === 'medium') {
+            riskScore += 0.2;  // Reaching/pointing is medium
+        } else {
+            riskScore += 0.05; // Low risk gestures
+        }
+    }
+    
+    // ============ LOSS PREVENTION LOGIC ============
     // High-risk: Cash + Hand without payment/scan
     if (hasHigh('cash') && hasHigh('hand')) {
         if (!hasHigh('payment') && !hasHigh('scan')) {
-            riskScore += 0.8;
+            riskScore += 0.6;
         } else {
-            riskScore += 0.3;
+            riskScore += 0.2;
         }
+    }
+    
+    // High-risk: Grabbing gesture + Cash
+    if (hasHigh('grabbing') && hasHigh('cash')) {
+        riskScore += 0.5;
     }
     
     // Medium-risk: Product + Bag without scan
     if (hasHigh('product') && hasHigh('bag')) {
         if (!hasHigh('scan')) {
-            riskScore += 0.5;
+            riskScore += 0.4;
         } else {
             riskScore += 0.1;
         }
@@ -315,14 +351,14 @@ function calculateRiskScore(detections) {
         riskScore -= 0.3;
     }
     
-    // Number of detections risk
+    // Number of detections risk (reduced weight)
     const detectionCount = detections.length;
     if (detectionCount <= 2) {
-        riskScore += 0.1;
+        riskScore += 0.05;
     } else if (detectionCount <= 5) {
-        riskScore += 0.2;
+        riskScore += 0.1;
     } else {
-        riskScore += 0.3;
+        riskScore += 0.15;
     }
     
     // Normalize score
@@ -336,10 +372,10 @@ function calculateRiskScore(detections) {
         status = '✓ Safe - Normal checkout flow';
     } else if (riskScore < 0.66) {
         level = 'MEDIUM';
-        status = '⚠ Medium Risk - Monitor account';
+        status = '⚠ Medium Risk - Monitor activity';
     } else {
         level = 'HIGH';
-        status = '🚨 High Risk - Potential loss prevention issue';
+        status = '🚨 High Risk - Suspicious behavior detected';
     }
     
     return { score: riskScore, level, status };
@@ -437,6 +473,333 @@ function showLoading(show) {
 
 // Initialize
 document.addEventListener('DOMContentLoaded', () => {
-    console.log('Retail Shield AI Frontend Loaded');
+    console.log('Retail Shield AI Frontend Loaded - Real-Time Detection Enabled');
     updateConfidenceDisplay();
+    initializeVideoDropZone();
 });
+
+// ============================================================
+// INPUT MODE SWITCHING
+// ============================================================
+
+function switchInputMode(mode) {
+    // Stop any running webcam/video
+    if (isWebcamRunning) {
+        stopWebcam();
+    }
+    
+    currentMode = mode;
+    
+    // Update tabs
+    document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+    document.getElementById('tab' + mode.charAt(0).toUpperCase() + mode.slice(1)).classList.add('active');
+    
+    // Show/hide input modes
+    document.getElementById('imageInputMode').style.display = mode === 'image' ? 'block' : 'none';
+    document.getElementById('webcamInputMode').style.display = mode === 'webcam' ? 'block' : 'none';
+    document.getElementById('videoInputMode').style.display = mode === 'video' ? 'block' : 'none';
+    
+    // Update placeholder
+    if (mode === 'webcam') {
+        placeholder.querySelector('p').textContent = 'Click "Start Camera" to begin';
+    } else if (mode === 'video') {
+        placeholder.querySelector('p').textContent = 'Upload a video file to analyze';
+    } else {
+        placeholder.querySelector('p').textContent = 'Upload an image or start webcam';
+    }
+    
+    // Reset display
+    videoElement.style.display = 'none';
+    overlayCanvas.style.display = 'none';
+    canvas.style.display = 'none';
+    placeholder.style.display = 'flex';
+    
+    clearResults();
+}
+
+// ============================================================
+// WEBCAM FUNCTIONS
+// ============================================================
+
+async function startWebcam() {
+    try {
+        const constraints = {
+            video: {
+                width: { ideal: 1280 },
+                height: { ideal: 720 },
+                facingMode: 'environment' // Prefer back camera on mobile
+            }
+        };
+        
+        webcamStream = await navigator.mediaDevices.getUserMedia(constraints);
+        videoElement.srcObject = webcamStream;
+        
+        // Wait for video to be ready
+        await new Promise((resolve) => {
+            videoElement.onloadedmetadata = () => {
+                videoElement.play();
+                resolve();
+            };
+        });
+        
+        // Setup display
+        videoElement.style.display = 'block';
+        overlayCanvas.style.display = 'block';
+        overlayCanvas.width = videoElement.videoWidth;
+        overlayCanvas.height = videoElement.videoHeight;
+        placeholder.style.display = 'none';
+        canvas.style.display = 'none';
+        
+        // Update UI
+        document.getElementById('startWebcamBtn').style.display = 'none';
+        document.getElementById('stopWebcamBtn').style.display = 'inline-block';
+        document.getElementById('webcamStatus').textContent = '🔴 Live - Detection Running';
+        document.getElementById('fpsDisplay').style.display = 'flex';
+        
+        isWebcamRunning = true;
+        frameCount = 0;
+        lastFpsTime = Date.now();
+        
+        // Start detection loop
+        startDetectionLoop();
+        
+    } catch (error) {
+        console.error('Webcam error:', error);
+        document.getElementById('webcamStatus').textContent = '❌ Camera access denied or unavailable';
+    }
+}
+
+function stopWebcam() {
+    isWebcamRunning = false;
+    
+    if (detectionLoop) {
+        cancelAnimationFrame(detectionLoop);
+        detectionLoop = null;
+    }
+    
+    if (webcamStream) {
+        webcamStream.getTracks().forEach(track => track.stop());
+        webcamStream = null;
+    }
+    
+    videoElement.srcObject = null;
+    videoElement.style.display = 'none';
+    overlayCanvas.style.display = 'none';
+    placeholder.style.display = 'flex';
+    
+    document.getElementById('startWebcamBtn').style.display = 'inline-block';
+    document.getElementById('stopWebcamBtn').style.display = 'none';
+    document.getElementById('webcamStatus').textContent = 'Click "Start Camera" to begin live detection';
+    document.getElementById('fpsDisplay').style.display = 'none';
+    
+    clearResults();
+}
+
+function startDetectionLoop() {
+    if (!isWebcamRunning) return;
+    
+    processWebcamFrame();
+}
+
+async function processWebcamFrame() {
+    if (!isWebcamRunning) return;
+    
+    try {
+        // Capture frame from video
+        const tempCanvas = document.createElement('canvas');
+        tempCanvas.width = videoElement.videoWidth;
+        tempCanvas.height = videoElement.videoHeight;
+        const tempCtx = tempCanvas.getContext('2d');
+        tempCtx.drawImage(videoElement, 0, 0);
+        
+        // Convert to blob
+        const blob = await new Promise(resolve => tempCanvas.toBlob(resolve, 'image/jpeg', 0.8));
+        
+        // Send to API
+        const formData = new FormData();
+        formData.append('image', blob);
+        formData.append('settings', JSON.stringify({
+            ...getSettings(),
+            fastMode: true // Enable fast mode for webcam
+        }));
+        
+        const response = await fetch(`${API_BASE_URL}/detect/webcam`, {
+            method: 'POST',
+            body: formData
+        });
+        
+        if (response.ok) {
+            const result = await response.json();
+            
+            // Draw detections on overlay canvas
+            drawWebcamDetections(result.detections);
+            
+            // Update results display
+            displayResults(result);
+            
+            // Update FPS counter
+            frameCount++;
+            const now = Date.now();
+            if (now - lastFpsTime >= 1000) {
+                currentFps = frameCount;
+                frameCount = 0;
+                lastFpsTime = now;
+                document.getElementById('fpsValue').textContent = currentFps;
+            }
+            document.getElementById('liveDetectionCount').textContent = result.detections.length;
+        }
+    } catch (error) {
+        console.error('Frame processing error:', error);
+    }
+    
+    // Schedule next frame (throttle to ~10-15 FPS for smooth detection)
+    if (isWebcamRunning) {
+        setTimeout(() => requestAnimationFrame(processWebcamFrame), 66); // ~15 FPS
+    }
+}
+
+function drawWebcamDetections(detections) {
+    const ctx = overlayCanvas.getContext('2d');
+    ctx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+    
+    // Risk colors for gesture detection
+    const RISK_COLORS = {
+        'high': '#ff0000',    // Red
+        'medium': '#ff9900',  // Orange
+        'low': '#00ff00',     // Green
+        'unknown': '#00ffff'  // Cyan
+    };
+    
+    detections.forEach(det => {
+        const { x1, y1, x2, y2 } = det.bbox;
+        const width = x2 - x1;
+        const height = y2 - y1;
+        
+        // Determine color based on detection type
+        let color;
+        let label;
+        
+        if (det.source === 'gesture' && det.gesture_info) {
+            // Gesture detection - use risk-based color
+            color = RISK_COLORS[det.gesture_info.risk] || RISK_COLORS['unknown'];
+            label = `${det.gesture_info.behavior}: ${(det.confidence * 100).toFixed(0)}%`;
+            
+            // Draw dashed border for gestures
+            ctx.setLineDash([8, 4]);
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 3;
+            ctx.strokeRect(x1, y1, width, height);
+            ctx.setLineDash([]);
+            
+            // Draw gesture info pill
+            ctx.font = 'bold 14px Arial';
+            const textWidth = ctx.measureText(label).width;
+            
+            // Background with alpha
+            ctx.fillStyle = color + 'CC';
+            ctx.beginPath();
+            ctx.roundRect(x1, y1 - 28, textWidth + 16, 26, 5);
+            ctx.fill();
+            
+            // Text
+            ctx.fillStyle = '#ffffff';
+            ctx.fillText(label, x1 + 8, y1 - 10);
+            
+            // Risk badge
+            if (det.gesture_info.risk === 'high') {
+                ctx.font = 'bold 12px Arial';
+                ctx.fillStyle = '#ff0000';
+                ctx.fillText('⚠ HIGH RISK', x1, y2 + 15);
+            }
+        } else {
+            // Standard detection
+            color = COLORS[det.class_name] || '#00ff00';
+            label = `${det.class_name}: ${(det.confidence * 100).toFixed(0)}%`;
+            
+            // Draw solid bounding box
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 3;
+            ctx.strokeRect(x1, y1, width, height);
+            
+            // Draw label background
+            ctx.font = 'bold 16px Arial';
+            const textWidth = ctx.measureText(label).width;
+            
+            ctx.fillStyle = color;
+            ctx.fillRect(x1, y1 - 25, textWidth + 10, 25);
+            
+            // Draw label text
+            ctx.fillStyle = '#000000';
+            ctx.fillText(label, x1 + 5, y1 - 7);
+        }
+    });
+}
+
+// ============================================================
+// VIDEO FILE FUNCTIONS
+// ============================================================
+
+function initializeVideoDropZone() {
+    const videoDropZone = document.getElementById('videoDropZone');
+    const videoInput = document.getElementById('videoInput');
+    
+    if (videoDropZone) {
+        videoDropZone.addEventListener('click', () => videoInput.click());
+        videoDropZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            videoDropZone.classList.add('drag-over');
+        });
+        videoDropZone.addEventListener('dragleave', () => {
+            videoDropZone.classList.remove('drag-over');
+        });
+        videoDropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            videoDropZone.classList.remove('drag-over');
+            if (e.dataTransfer.files.length > 0) {
+                loadVideo(e.dataTransfer.files[0]);
+            }
+        });
+    }
+    
+    if (videoInput) {
+        videoInput.addEventListener('change', (e) => {
+            if (e.target.files[0]) loadVideo(e.target.files[0]);
+        });
+    }
+}
+
+function loadVideo(file) {
+    if (!file.type.startsWith('video/')) {
+        alert('Please select a valid video file');
+        return;
+    }
+    
+    const url = URL.createObjectURL(file);
+    videoElement.src = url;
+    videoElement.srcObject = null;
+    
+    videoElement.onloadedmetadata = () => {
+        videoElement.style.display = 'block';
+        overlayCanvas.style.display = 'block';
+        overlayCanvas.width = videoElement.videoWidth;
+        overlayCanvas.height = videoElement.videoHeight;
+        placeholder.style.display = 'none';
+        
+        document.getElementById('videoControls').style.display = 'flex';
+        document.getElementById('videoFileName').textContent = file.name;
+        document.getElementById('videoDropZone').style.display = 'none';
+    };
+}
+
+function playVideo() {
+    if (videoElement.src) {
+        videoElement.play();
+        isWebcamRunning = true; // Reuse webcam detection loop
+        startDetectionLoop();
+    }
+}
+
+function pauseVideo() {
+    videoElement.pause();
+    isWebcamRunning = false;
+}

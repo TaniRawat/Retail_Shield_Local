@@ -1,9 +1,12 @@
 {
   "model_info": {
     "name": "Retail Loss Prevention Model",
-    "version": "1.0",
-    "date": "20260206_060835",
-    "mAP50": 0.832,
+    "version": "3.0",
+    "date": "20260214_064624",
+    "mAP50": 0.8965,
+    "mAP50_95": 0.6612,
+    "precision": 0.8704,
+    "recall": 0.8123,
     "classes": {},
     "input_size": 640,
     "confidence_threshold": 0.5,
@@ -19,7 +22,8 @@
     "6": "bag",
     "7": "payment",
     "8": "kiosk",
-    "9": "counter"
+    "9": "counter",
+    "10": "class_10"
   },
   "performance": {
     "cash": 0.943,

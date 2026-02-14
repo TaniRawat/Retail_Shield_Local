@@ -1,0 +1,69 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Virtual environments
+venv/
+ENV/
+env/
+.venv/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Logs
+*.log
+logs/
+
+# Local development
+.env
+.env.local
+
+# Large files / model weights (download separately)
+# retail_deployment/best.pt  # Keep model in repo for now
+*.onnx
+*.torchscript
+*.h5
+
+# Temporary files
+*.tmp
+*.temp
+.gradio/
+
+# Package artifacts
+*.zip
+RetailShield_Package.zip
+
+# Training outputs (large)
+runs/
+training_checkpoints/
+retail_models/
+retail_model/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Jupyter
+.ipynb_checkpoints/
